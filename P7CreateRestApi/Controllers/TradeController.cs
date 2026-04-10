@@ -1,59 +1,124 @@
-using Dot.Net.WebApi.Domain;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using P7CreateRestApi.DTOs;
+using P7CreateRestApi.Services;
 
-namespace Dot.Net.WebApi.Controllers
+namespace P7CreateRestApi.Controllers
 {
     [ApiController]
-    [Route("[controller]")]
+    [Route("api/[controller]")]
+    [Authorize]
     public class TradeController : ControllerBase
     {
-        // TODO: Inject Trade service
+        private readonly ITradeService _tradeService;
+        private readonly ILogger<TradeController> _logger;
 
-        [HttpGet]
-        [Route("list")]
-        public IActionResult Home()
+        public TradeController(ITradeService tradeService, ILogger<TradeController> logger)
         {
-            // TODO: find all Trade, add to model
-            return Ok();
+            _tradeService = tradeService;
+            _logger = logger;
         }
 
         [HttpGet]
-        [Route("add")]
-        public IActionResult AddTrade([FromBody]Trade trade)
+        public async Task<IActionResult> GetAll()
         {
-            return Ok();
+            _logger.LogInformation("Appel GET api/trade - récupération de tous les trades");
+            try
+            {
+                var trades = await _tradeService.FindAll();
+                _logger.LogInformation("GET api/trade - {Count} trade(s) retourné(s)", trades.Count());
+                return Ok(trades);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la récupération de tous les trades");
+                return StatusCode(500, $"Une erreur est survenue lors de la récupération des trades : {ex.Message}");
+            }
         }
 
-        [HttpGet]
-        [Route("validate")]
-        public IActionResult Validate([FromBody]Trade trade)
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetById(int id)
         {
-            // TODO: check data valid and save to db, after saving return Trade list
-            return Ok();
-        }
-
-        [HttpGet]
-        [Route("update/{id}")]
-        public IActionResult ShowUpdateForm(int id)
-        {
-            // TODO: get Trade by Id and to model then show to the form
-            return Ok();
+            _logger.LogInformation("Appel GET api/trade/{Id}", id);
+            try
+            {
+                var trade = await _tradeService.FindById(id);
+                if (trade == null)
+                {
+                    _logger.LogWarning("GET api/trade/{Id} - trade introuvable", id);
+                    return NotFound($"Le trade avec l'id {id} est introuvable.");
+                }
+                _logger.LogInformation("GET api/trade/{Id} - trade trouvé", id);
+                return Ok(trade);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la récupération du trade {Id}", id);
+                return StatusCode(500, $"Une erreur est survenue lors de la récupération du trade avec l'id {id} : {ex.Message}");
+            }
         }
 
         [HttpPost]
-        [Route("update/{id}")]
-        public IActionResult UpdateTrade(int id, [FromBody] Trade trade)
+        public async Task<IActionResult> Create([FromBody] TradeCreateDTO tradeDTO)
         {
-            // TODO: check required fields, if valid call service to update Trade and return Trade list
-            return Ok();
+            _logger.LogInformation("Appel POST api/trade - création d'un trade");
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try
+            {
+                await _tradeService.Add(tradeDTO);
+                _logger.LogInformation("POST api/trade - trade créé avec succès");
+                return Ok();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la création d'un trade");
+                return StatusCode(500, $"Une erreur est survenue lors de la création du trade : {ex.Message}");
+            }
         }
 
-        [HttpDelete]
-        [Route("{id}")]
-        public IActionResult DeleteTrade(int id)
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Update(int id, [FromBody] TradeUpdateDTO tradeDTO)
         {
-            // TODO: Find Trade by Id and delete the Trade, return to Trade list
-            return Ok();
+            _logger.LogInformation("Appel PUT api/trade/{Id} - mise à jour du trade", id);
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try
+            {
+                await _tradeService.Update(id, tradeDTO);
+                _logger.LogInformation("PUT api/trade/{Id} - trade mis à jour avec succès", id);
+                return Ok();
+            }
+            catch (KeyNotFoundException)
+            {
+                _logger.LogWarning("PUT api/trade/{Id} - trade introuvable", id);
+                return NotFound($"Le trade avec l'id {id} est introuvable.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la mise à jour du trade {Id}", id);
+                return StatusCode(500, $"Une erreur est survenue lors de la mise à jour du trade avec l'id {id} : {ex.Message}");
+            }
+        }
+
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> Delete(int id)
+        {
+            _logger.LogInformation("Appel DELETE api/trade/{Id}", id);
+            try
+            {
+                await _tradeService.Delete(id);
+                _logger.LogInformation("DELETE api/trade/{Id} - trade supprimé avec succès", id);
+                return NoContent();
+            }
+            catch (KeyNotFoundException)
+            {
+                _logger.LogWarning("DELETE api/trade/{Id} - trade introuvable", id);
+                return NotFound($"Le trade avec l'id {id} est introuvable.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la suppression du trade {Id}", id);
+                return StatusCode(500, $"Une erreur est survenue lors de la suppression du trade avec l'id {id} : {ex.Message}");
+            }
         }
     }
 }

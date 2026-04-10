@@ -1,85 +1,125 @@
-using Dot.Net.WebApi.Domain;
-using Dot.Net.WebApi.Repositories;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using P7CreateRestApi.DTOs;
+using P7CreateRestApi.Services;
 
-namespace Dot.Net.WebApi.Controllers
+namespace P7CreateRestApi.Controllers
 {
     [ApiController]
-    [Route("[controller]")]
+    [Route("api/[controller]")]
+    [Authorize]
     public class UserController : ControllerBase
     {
-        private UserRepository _userRepository;
+        private readonly IUserService _userService;
+        private readonly ILogger<UserController> _logger;
 
-        public UserController(UserRepository userRepository)
+        public UserController(IUserService userService, ILogger<UserController> logger)
         {
-            _userRepository = userRepository;
+            _userService = userService;
+            _logger = logger;
         }
 
         [HttpGet]
-        [Route("list")]
-        public IActionResult Home()
+        public async Task<IActionResult> GetAll()
         {
-            return Ok();
-        }
-
-        [HttpGet]
-        [Route("add")]
-        public IActionResult AddUser([FromBody]User user)
-        {
-            return Ok();
-        }
-
-        [HttpGet]
-        [Route("validate")]
-        public IActionResult Validate([FromBody]User user)
-        {
-            if (!ModelState.IsValid)
+            _logger.LogInformation("Appel GET api/user - récupération de tous les utilisateurs");
+            try
             {
-                return BadRequest();
+                var users = await _userService.FindAll();
+                _logger.LogInformation("GET api/user - {Count} utilisateur(s) retourné(s)", users.Count());
+                return Ok(users);
             }
-           
-           _userRepository.Add(user);
-
-            return Ok();
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la récupération de tous les utilisateurs");
+                return StatusCode(500, $"Une erreur est survenue lors de la récupération des utilisateurs : {ex.Message}");
+            }
         }
 
-        [HttpGet]
-        [Route("update/{id}")]
-        public IActionResult ShowUpdateForm(int id)
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetById(int id)
         {
-            User user = _userRepository.FindById(id);
-            
-            if (user == null)
-                throw new ArgumentException("Invalid user Id:" + id);
-
-            return Ok();
+            _logger.LogInformation("Appel GET api/user/{Id}", id);
+            try
+            {
+                var user = await _userService.FindById(id);
+                if (user == null)
+                {
+                    _logger.LogWarning("GET api/user/{Id} - utilisateur introuvable", id);
+                    return NotFound($"L'utilisateur avec l'id {id} est introuvable.");
+                }
+                _logger.LogInformation("GET api/user/{Id} - utilisateur trouvé", id);
+                return Ok(user);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la récupération de l'utilisateur {Id}", id);
+                return StatusCode(500, $"Une erreur est survenue lors de la récupération de l'utilisateur avec l'id {id} : {ex.Message}");
+            }
         }
 
         [HttpPost]
-        [Route("update/{id}")]
-        public IActionResult UpdateUser(int id, [FromBody] User user)
+        [AllowAnonymous]
+        public async Task<IActionResult> Create([FromBody] UserCreateDTO userDTO)
         {
-            // TODO: check required fields, if valid call service to update Trade and return Trade list
-            return Ok();
+            _logger.LogInformation("Appel POST api/user - création d'un utilisateur");
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try
+            {
+                await _userService.Add(userDTO);
+                _logger.LogInformation("POST api/user - utilisateur créé avec succès");
+                return Ok();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la création d'un utilisateur");
+                return StatusCode(500, $"Une erreur est survenue lors de la création de l'utilisateur : {ex.Message}");
+            }
         }
 
-        [HttpDelete]
-        [Route("{id}")]
-        public IActionResult DeleteUser(int id)
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Update(int id, [FromBody] UserUpdateDTO userDTO)
         {
-            User user = _userRepository.FindById(id);
-            
-            if (user == null)
-                throw new ArgumentException("Invalid user Id:" + id);
-
-            return Ok();
+            _logger.LogInformation("Appel PUT api/user/{Id} - mise à jour de l'utilisateur", id);
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try
+            {
+                await _userService.Update(id, userDTO);
+                _logger.LogInformation("PUT api/user/{Id} - utilisateur mis à jour avec succès", id);
+                return Ok();
+            }
+            catch (KeyNotFoundException)
+            {
+                _logger.LogWarning("PUT api/user/{Id} - utilisateur introuvable", id);
+                return NotFound($"L'utilisateur avec l'id {id} est introuvable.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la mise à jour de l'utilisateur {Id}", id);
+                return StatusCode(500, $"Une erreur est survenue lors de la mise à jour de l'utilisateur avec l'id {id} : {ex.Message}");
+            }
         }
 
-        [HttpGet]
-        [Route("/secure/article-details")]
-        public async Task<ActionResult<List<User>>> GetAllUserArticles()
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> Delete(int id)
         {
-            return Ok();
+            _logger.LogInformation("Appel DELETE api/user/{Id}", id);
+            try
+            {
+                await _userService.Delete(id);
+                _logger.LogInformation("DELETE api/user/{Id} - utilisateur supprimé avec succès", id);
+                return NoContent();
+            }
+            catch (KeyNotFoundException)
+            {
+                _logger.LogWarning("DELETE api/user/{Id} - utilisateur introuvable", id);
+                return NotFound($"L'utilisateur avec l'id {id} est introuvable.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la suppression de l'utilisateur {Id}", id);
+                return StatusCode(500, $"Une erreur est survenue lors de la suppression de l'utilisateur avec l'id {id} : {ex.Message}");
+            }
         }
     }
 }

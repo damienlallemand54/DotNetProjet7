@@ -1,18 +1,48 @@
 using Microsoft.AspNetCore.Mvc;
 using P7CreateRestApi.Models;
+using P7CreateRestApi.Services;
 
-namespace Dot.Net.WebApi.Controllers
+namespace P7CreateRestApi.Controllers
 {
     [ApiController]
-    [Route("[controller]")]
+    [Route("api/[controller]")]
     public class LoginController : ControllerBase
-    {             
-        [HttpPost]
-        [Route("login")]
-        public async Task<IActionResult> Login([FromBody] LoginModel model)
+    {
+        private readonly IUserService _userService;
+        private readonly ILogger<LoginController> _logger;
+
+        public LoginController(IUserService userService, ILogger<LoginController> logger)
         {
-            //TODO: implement the UserManager from Identity to validate User and return a security token.
-            return Unauthorized();
-        }            
+            _userService = userService;
+            _logger = logger;
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> Login([FromBody] LoginModel loginModel)
+        {
+            _logger.LogInformation("Tentative de connexion pour l'utilisateur : {Username}", loginModel.Username);
+
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+
+            try
+            {
+                var token = await _userService.Authenticate(
+                    loginModel.Username, loginModel.Password);
+
+                if (token == null)
+                {
+                    _logger.LogWarning("Échec de connexion pour l'utilisateur : {Username}", loginModel.Username);
+                    return Unauthorized("Nom d'utilisateur ou mot de passe incorrect.");
+                }
+
+                _logger.LogInformation("Connexion réussie pour l'utilisateur : {Username}", loginModel.Username);
+                return Ok(new { token });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la connexion pour l'utilisateur : {Username}", loginModel.Username);
+                return StatusCode(500, $"Une erreur est survenue lors de la connexion : {ex.Message}");
+            }
+        }
     }
 }

@@ -1,36 +1,64 @@
-using Dot.Net.WebApi.Data;
-using Dot.Net.WebApi.Domain;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using P7CreateRestApi.Domain;
 
-namespace Dot.Net.WebApi.Repositories
+namespace P7CreateRestApi.Repositories
 {
-    public class UserRepository
+    public class UserRepository : IUserRepository
     {
-        public LocalDbContext DbContext { get; }
+        private readonly UserManager<User> _userManager;
 
-        public UserRepository(LocalDbContext dbContext)
+        public UserRepository(UserManager<User> userManager)
         {
-            DbContext = dbContext;
+            _userManager = userManager;
         }
 
-        public User FindByUserName(string userName)
+        public async Task<User?> FindById(int id)
         {
-            return DbContext.Users.Where(user => user.UserName == userName)
-                                  .FirstOrDefault();
+            return await _userManager.FindByIdAsync(id.ToString());
+        }
+
+        public async Task<User?> FindByUsername(string username)
+        {
+            return await _userManager.FindByNameAsync(username);
         }
 
         public async Task<List<User>> FindAll()
         {
-            return await DbContext.Users.ToListAsync();
+            return await _userManager.Users.ToListAsync();
         }
 
-        public void Add(User user)
+        public async Task<bool> Create(User user, string password)
         {
+            var result = await _userManager.CreateAsync(user, password);
+            return result.Succeeded;
         }
 
-        public User FindById(int id)
+        public async Task<bool> Update(User user, string? newPassword = null)
         {
-            return null;
+            var result = await _userManager.UpdateAsync(user);
+
+            if (result.Succeeded && !string.IsNullOrEmpty(newPassword))
+            {
+                var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+                await _userManager.ResetPasswordAsync(user, token, newPassword);
+            }
+
+            return result.Succeeded;
+        }
+
+        public async Task<bool> Delete(int id)
+        {
+            var user = await FindById(id);
+            if (user == null) return false;
+
+            var result = await _userManager.DeleteAsync(user);
+            return result.Succeeded;
+        }
+
+        public async Task<bool> CheckPassword(User user, string password)
+        {
+            return await _userManager.CheckPasswordAsync(user, password);
         }
     }
 }
